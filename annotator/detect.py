@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """
 DriveBy detect — Legion-side. Runs YOLO tracking over recorded footage,
 writes a JSONL sidecar of every detection. Decides nothing; filters nothing.
@@ -168,7 +168,7 @@ def main():
         sys.exit(f"not found: {target}")
 
     if target.is_dir():
-        files = sorted(p for p in target.iterdir()
+        files = sorted(p for p in target.iterdir() if not any(t in p.name for t in (".annotated", ".final", "_DriveBy"))
                        if p.suffix.lower() in VIDEO_EXTS)
     else:
         if target.suffix.lower() == ".h264":
@@ -193,6 +193,8 @@ def main():
     grand = {"frames": 0, "dets": 0, "tracks": 0}
     t0 = time.time()
     for p in files:
+        _i = files.index(p); _el = time.time() - t0
+        print(f"\n=== file {_i + 1}/{len(files)} | {_el / 60:.0f} min elapsed" + (f", about {_el / _i * (len(files) - _i) / 60:.0f} min left" if _i else "") + " ===", flush=True)
         try:
             r = detect_one(model, p, args.conf, args.imgsz, args.device,
                            args.tracker)
@@ -208,3 +210,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+

@@ -28,3 +28,8 @@ packages-*/
 
 # Audio
 *.wav
+
+*.bak
+*.bak2
+*.old
+render_old.py
