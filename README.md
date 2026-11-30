@@ -93,30 +93,62 @@ python3 DriveBy.py    # live detection + overlay (press q to quit)
 ```
 
 ## Annotator (runs on a GPU machine)
-The Pi only records. Detection, tracking, and rendering happen afterward on a Windows PC with an NVIDIA GPU, in `annotator/`.
+
+The Pi only records. Detection, tracking, rendering and the final edit happen afterward on a Windows PC with an NVIDIA GPU, in `annotator/`.
 
 ### `process_driveby.bat` — one-click pipeline
-Drag a folder of drive chunks onto it, or run it and paste the path. It:
-1. Remuxes raw `.h264` chunks to `.mp4` with ffmpeg
-2. Runs `detect.py` over the folder
-3. Runs `render.py` on every chunk that has detections but no annotated output yet
 
-Every step skips finished work, so it's safe to stop and re-run.
+Drag a drive folder onto it, or run it and paste the path. It runs six steps, and each one skips finished work, so it's safe to stop and re-run:
+
+1. **Remux** raw `.h264` chunks to `.mp4` with ffmpeg
+2. **Detect** with `detect.py` (YOLO26l + tracking on the GPU)
+3. **Render** the HUD with `render_parallel.py`, several chunks at once
+4. **Snapshots** of interesting objects with `snapshots.py`
+5. **Spotify** songs played during the drive with `spotify_recent.py`
+6. **Finalize** with `finalize.py`: cabin audio and a now-playing card
+
+Settings (model, confidence, workers, render options) are at the top of the `.bat`.
 
 ### `detect.py` — GPU detection + tracking
-Runs YOLO26l with ByteTrack (pipeline defaults: confidence 0.05, 960px input) and writes a `.bytetrack.jsonl` sidecar per chunk, with one record per detection: frame, class, track ID, confidence, and box. Confidence is kept deliberately low so all filtering happens at render time.
 
-### `render.py` — annotation + counts
-Reads a video and its sidecar and produces:
-- `.annotated.mp4` with boxes, track IDs, and a live leaderboard (Russian or English labels)
-- `.counts.txt` with per-chunk totals
+Runs YOLO26l with ByteTrack or BoT-SORT (pipeline defaults: confidence 0.05, 960px input) and writes one `.jsonl` sidecar per chunk with every detection: frame, class, track ID, confidence and box. It filters nothing, so all decisions happen at render time without re-running the GPU pass. Sidecars are named per tracker, so runs with different trackers sit side by side.
 
-Filtering (confidence floor, minimum track length, class groups like `vehicles` / `road` / `animals`) is applied here, so thresholds can change without re-running the GPU pass. `--drive FOLDER` carries the leaderboard across chunks and writes `drive_totals.txt`. GPS overlay support is in progress.
+### `render.py` — the HUD
+
+Reads a chunk, its detection sidecar and its GPS sidecar, and draws:
+
+- **Boxes and track IDs** with a live leaderboard of object counts (Russian or English labels)
+- **GTA-style minimap** on real OpenStreetMap streets: heading-up, tilted, glowing route, north badge, speed and distance, with a custom car marker
+- **Whole-drive overview map** showing the route so far
+- **Stats card** with current, average and max altitude and speed
+- **Weather card** with town, temperature and conditions from Open-Meteo (free, no API key), cached per area and day
+
+Filtering (confidence floor, minimum track length, class groups like `vehicles` / `road` / `animals`) is applied here. Every overlay can be turned off with a flag (`--no-map`, `--no-overview`, `--no-stats`, `--no-weather`, `--no-leaderboard`); run `python render.py -h` for the full list.
+
+### `render_parallel.py` — render a whole drive fast
+
+Pass 1 walks the chunks in order and works out what each one starts with: leaderboard counts, distance driven and stats totals. Pass 2 renders the chunks in parallel, each handed its starting state, so the result matches a one-at-a-time render.
+
+### Audio, music and the final video
+
+- `spotify_recent.py` pulls the songs played during the drive (Spotify sign-in with PKCE, no client secret; the login is saved to `~/.driveby_spotify.json`, outside the repo). Spotify only keeps the last 50 plays, so run it the same day.
+- `merge_spotify.py` fills in songs from a play log kept on the Pi, for drives longer than 50 songs.
+- `finalize.py` adds the matching window of cabin mic audio (high-passed and lightly denoised) and a now-playing card with album art, title and artist. Uses NVENC when available.
+- `join_drive.py` joins the finished chunks into one video for the whole drive.
+- `pip_clips.py` pops phone clips into a rounded picture-in-picture box at chosen times, labelled with the date they were recorded.
+
+### Utilities
+
+- `snapshots.py` saves one photo of each tracked object at its highest-confidence frame, skipping road vehicles by default.
+- `fetch_weather.py` pre-fetches weather for a drive folder.
+- `fix_chunk_clock.py` repairs chunks recorded while the Pi's clock was wrong, using GPS time.
+- `preview_overview.py` previews the whole-drive overview map without rendering video.
 
 ### Setup
-- Python venv with `ultralytics`, `opencv-python`, `pillow`, `numpy` (CUDA build of PyTorch)
-- `ffmpeg` on PATH
-- The pipeline expects the venv at `%USERPROFILE%\driveby-env`. Edit `PY=` in the `.bat` if yours is elsewhere.
+
+- Python venv with `ultralytics`, `opencv-python`, `pillow` and `numpy` (CUDA build of PyTorch); `truststore` is optional
+- `ffmpeg` and `ffprobe` on PATH
+- Set `PY=` at the top of `process_driveby.bat` to your venv's `python.exe`
 
 ## Privacy
 
