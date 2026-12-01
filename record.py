@@ -35,7 +35,11 @@ signal.signal(signal.SIGTERM, stop)
 
 
 # ---------- GPS LOGGER ----------
+GPS_CLOCK_SET = False
+
+
 def gps_logger():
+    global GPS_CLOCK_SET
     """Read NMEA straight from the USB GPS and append fixes to the current
     chunk's .gps.jsonl. Reconnects if the dongle drops or goes quiet."""
     import serial
@@ -75,6 +79,19 @@ def gps_logger():
                     elif t == "RMC" and len(p) > 9 and p[2] == "A":
                         d = p[9]
                         utc = f"20{d[4:6]}-{d[2:4]}-{d[0:2]}T{p[1][0:2]}:{p[1][2:4]}:{float(p[1][4:]):06.3f}Z"
+                        if not GPS_CLOCK_SET:
+                            GPS_CLOCK_SET = True
+                            try:
+                                g = datetime.strptime(d + p[1][:6], "%d%m%y%H%M%S").replace(tzinfo=timezone.utc)
+                                if abs(g.timestamp() - time.time()) > 2:
+                                    import subprocess
+                                    r = subprocess.run(["sudo", "-n", "/usr/bin/date", "-u", "-s",
+                                                        g.strftime("%Y-%m-%d %H:%M:%S")],
+                                                       capture_output=True, text=True)
+                                    print(f"[GPS] clock {'set from GPS' if r.returncode == 0 else 'NOT set (sudo rule?)'}: "
+                                          f"{g.isoformat()}", flush=True)
+                            except Exception as e:
+                                print(f"[GPS] clock set failed: {e}", flush=True)
                         rec = {
                             "t_mono": time.monotonic(),
                             "utc": utc,
@@ -98,6 +115,16 @@ def gps_logger():
 
 
 threading.Thread(target=gps_logger, daemon=True).start()
+
+
+def disk_flusher():
+    """Push buffered video/GPS to the card every 5 s, so a power cut loses ~5 s at most."""
+    while running:
+        time.sleep(5)
+        os.sync()
+
+
+threading.Thread(target=disk_flusher, daemon=True).start()
 # --------------------------------
 
 picam2 = Picamera2()
@@ -148,6 +175,7 @@ try:
             time.sleep(0.5)
 
         picam2.stop_encoder()
+        os.sync()
 
         with gps_lock:
             gps_fh.close()
