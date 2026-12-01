@@ -36,7 +36,7 @@ A large always-on-top button on the HyperPixel, launched with the desktop.
 
 Spotify's recently-played list only holds the last 50 songs, so long drives lose their start if it's pulled afterward. While `record.py` is recording, this script pulls the list every 10 minutes (and once more when recording stops) and appends new plays to `~/Videos/DriveRaw/drive_YYYYMMDD_spotify.jsonl`. It needs internet (a phone hotspot) and just tries again later with no connection. `annotator/merge_spotify.py` merges this log into the drive afterward.
 
-Log in once with `python3 spotify_logger.py login`. It uses Spotify's PKCE sign-in (no client secret), and the login is saved to `~/.driveby_spotify.json` with owner-only permissions, outside the repo.
+Log in once with `python3 spotify_logger.py login`. After that it starts with the desktop (`pi/driveby-spotify.desktop`) and logs to `~/spotify_logger.log`. It uses Spotify's PKCE sign-in (no client secret), and the login is saved to `~/.driveby_spotify.json` with owner-only permissions, outside the repo.
 
 ### Audio (`pi/audio-log.service`)
 
@@ -92,7 +92,7 @@ Button autostart:
 
 ```
 mkdir -p ~/.config/autostart
-cp pi/driveby-button.desktop ~/.config/autostart/
+cp pi/driveby-button.desktop pi/driveby-spotify.desktop ~/.config/autostart/
 ```
 
 Paths assume the user `debo` and scripts in the home folder; edit `pi/` files and the paths at the top of the scripts if yours differ. The mic's ALSA card name (`Device`) and the GPS device path are also set there.

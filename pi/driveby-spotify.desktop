@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=DriveBy Spotify Logger
+Exec=sh -c "python3 -u /home/debo/spotify_logger.py >> /home/debo/spotify_logger.log 2>&1"
+X-GNOME-Autostart-enabled=true
