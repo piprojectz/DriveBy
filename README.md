@@ -16,6 +16,8 @@ Lean capture for the car, with no detection on the Pi.
 - Per-chunk `.gps.jsonl` sidecar read straight from the USB GPS dongle's NMEA output: lat/lon, altitude, speed, heading, satellites, HDOP
 - NMEA checksums are validated, and the reader reconnects if the dongle drops or goes quiet for 10 s
 - GPS timestamps share the same monotonic clock as the video, so a later processing step can line up position with frames
+- Sets the Pi's clock from the first GPS fix if it's off by more than 2 s (the Pi has no battery-backed clock, so it's often wrong after booting in the car with no internet)
+- Flushes video and GPS to the SD card every 5 s, so a power cut loses about 5 s at most
 - Closes the current chunk cleanly on Ctrl+C / SIGINT / SIGTERM
 
 Output goes to `~/Videos/DriveRaw/`.
@@ -26,8 +28,15 @@ A large always-on-top button on the HyperPixel, launched with the desktop.
 
 - Green **DriveBy** when idle; tap to start `record.py` and the audio logger
 - Red **STOP** with an elapsed timer while recording; tap to stop both cleanly
+- Shows **Saving…** while the last chunk is written, then **Saved ✓** once everything is on the card, so it's clear when it's safe to cut power
 - Detects whether `record.py` is already running, so it stays correct if recording is started or stopped over SSH
 - Keeps the screen awake only while recording; normal screen blanking applies when idle
+
+### `spotify_logger.py` — song log for the now-playing card
+
+Spotify's recently-played list only holds the last 50 songs, so long drives lose their start if it's pulled afterward. While `record.py` is recording, this script pulls the list every 10 minutes (and once more when recording stops) and appends new plays to `~/Videos/DriveRaw/drive_YYYYMMDD_spotify.jsonl`. It needs internet (a phone hotspot) and just tries again later with no connection. `annotator/merge_spotify.py` merges this log into the drive afterward.
+
+Log in once with `python3 spotify_logger.py login`. It uses Spotify's PKCE sign-in (no client secret), and the login is saved to `~/.driveby_spotify.json` with owner-only permissions, outside the repo.
 
 ### Audio (`pi/audio-log.service`)
 
@@ -72,6 +81,13 @@ echo "$USER ALL=(root) NOPASSWD: /usr/bin/systemctl start audio-log, /usr/bin/sy
 sudo chmod 440 /etc/sudoers.d/audio-log
 ```
 
+Permission for `record.py` to set the clock from GPS:
+
+```
+echo "$USER ALL=(root) NOPASSWD: /usr/bin/date" | sudo tee /etc/sudoers.d/gps-clock
+sudo chmod 440 /etc/sudoers.d/gps-clock
+```
+
 Button autostart:
 
 ```
@@ -90,6 +106,7 @@ Tap the on-screen button, or from a terminal:
 ```
 python3 record.py     # record-only (video + GPS)
 python3 DriveBy.py    # live detection + overlay (press q to quit)
+python3 spotify_logger.py   # song log (normally started with the desktop)
 ```
 
 ## Annotator (runs on a GPU machine)
